@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import AccessFilterChips from './components/AccessFilterChips.jsx';
+import AddGroundPanel from './components/AddGroundPanel.jsx';
 import AuthHeader from './components/AuthHeader.jsx';
 import AuthPanel from './components/AuthPanel.jsx';
 import GroundCard from './components/GroundCard.jsx';
@@ -16,6 +17,9 @@ export default function App() {
     Boolean(getStoredAuth().token)
   );
   const [authModalMode, setAuthModalMode] = useState(null);
+  const [authNotice, setAuthNotice] = useState('');
+  const [addGroundOpen, setAddGroundOpen] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState('');
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -87,12 +91,40 @@ export default function App() {
     setAuthToken(token);
     setCurrentUser(safeUser);
     setAuthModalMode(null);
+    setAuthNotice('');
   }
 
   function handleLogout() {
     clearStoredAuth();
     setAuthToken(null);
     setCurrentUser(null);
+    setAddGroundOpen(false);
+  }
+
+  function handleAddGroundClick() {
+    setSubmitSuccess('');
+    if (authToken && currentUser) {
+      setAddGroundOpen(true);
+    } else {
+      setAuthNotice('Login or register is required to add a ground.');
+      setAuthModalMode('login');
+    }
+  }
+
+  function handleAddGroundSuccess() {
+    setAddGroundOpen(false);
+    setSubmitSuccess(
+      'Ground submitted and pending admin approval. It will not appear in the public listing until approved.'
+    );
+  }
+
+  function handleAddGroundUnauthorized() {
+    clearStoredAuth();
+    setAuthToken(null);
+    setCurrentUser(null);
+    setAddGroundOpen(false);
+    setAuthNotice('Your session expired. Please log in again to add a ground.');
+    setAuthModalMode('login');
   }
 
   useEffect(() => {
@@ -204,8 +236,14 @@ export default function App() {
             <AuthHeader
               user={authToken ? currentUser : null}
               checkingAuth={checkingAuth}
-              onOpenLogin={() => setAuthModalMode('login')}
-              onOpenRegister={() => setAuthModalMode('register')}
+              onOpenLogin={() => {
+                setAuthNotice('');
+                setAuthModalMode('login');
+              }}
+              onOpenRegister={() => {
+                setAuthNotice('');
+                setAuthModalMode('register');
+              }}
               onLogout={handleLogout}
             />
           </div>
@@ -217,59 +255,109 @@ export default function App() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
+        {submitSuccess && (
+          <div
+            role="status"
+            className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+          >
+            <p className="font-medium">{submitSuccess}</p>
+            <button
+              type="button"
+              onClick={() => setSubmitSuccess('')}
+              aria-label="Dismiss notification"
+              className="cursor-pointer rounded-md p-1 text-emerald-700 hover:bg-emerald-100 hover:text-emerald-900"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+          </div>
+        )}
+
         <section
           aria-label="Search and filter grounds"
           className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
         >
-          <div className="relative">
-            <label htmlFor="ground-search" className="sr-only">
-              Search grounds by name, area, or description
-            </label>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.85"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
-              aria-hidden="true"
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" />
-            </svg>
-            <input
-              id="ground-search"
-              type="search"
-              value={searchInput}
-              onChange={(event) => setSearchInput(event.target.value)}
-              placeholder="Search by ground name or area (e.g., Adyar, Guindy)..."
-              className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput('');
-                  setSearchQuery('');
-                }}
-                aria-label="Clear search"
-                className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative flex-1">
+              <label htmlFor="ground-search" className="sr-only">
+                Search grounds by name, area, or description
+              </label>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.85"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400"
+                aria-hidden="true"
               >
-                <svg
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  className="h-4 w-4"
-                  aria-hidden="true"
+                <circle cx="11" cy="11" r="7" />
+                <path d="m20 20-3.5-3.5" />
+              </svg>
+              <input
+                id="ground-search"
+                type="search"
+                value={searchInput}
+                onChange={(event) => setSearchInput(event.target.value)}
+                placeholder="Search by ground name or area (e.g., Adyar, Guindy)..."
+                className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-10 pl-10 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-emerald-600 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600/20"
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchInput('');
+                    setSearchQuery('');
+                  }}
+                  aria-label="Clear search"
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 cursor-pointer rounded-md p-1 text-slate-400 hover:bg-slate-200/70 hover:text-slate-700"
                 >
-                  <path d="M18 6 6 18" />
-                  <path d="m6 6 12 12" />
-                </svg>
-              </button>
-            )}
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    className="h-4 w-4"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18" />
+                    <path d="m6 6 12 12" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAddGroundClick}
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+                className="h-4 w-4"
+                aria-hidden="true"
+              >
+                <path d="M12 5v14" />
+                <path d="M5 12h14" />
+              </svg>
+              Add ground
+            </button>
           </div>
 
           <div className="mt-4">
@@ -388,9 +476,22 @@ export default function App() {
       {authModalMode && (
         <AuthPanel
           mode={authModalMode}
+          notice={authNotice}
           onModeChange={setAuthModalMode}
-          onClose={() => setAuthModalMode(null)}
+          onClose={() => {
+            setAuthModalMode(null);
+            setAuthNotice('');
+          }}
           onAuthSuccess={handleAuthSuccess}
+        />
+      )}
+
+      {addGroundOpen && (
+        <AddGroundPanel
+          token={authToken}
+          onClose={() => setAddGroundOpen(false)}
+          onSuccess={handleAddGroundSuccess}
+          onUnauthorized={handleAddGroundUnauthorized}
         />
       )}
     </div>

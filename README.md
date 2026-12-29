@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with search and access-type filter chips (`Live status: Not reported yet` until live reports are implemented), plus a Login/Register modal that authenticates via `/api/auth/login` and `/api/auth/register` and validates sessions via `/api/auth/me`. Start the backend first to load grounds or sign in.
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with search and access-type filter chips (`Live status: Not reported yet` until live reports are implemented), a Login/Register modal that authenticates via `/api/auth/login` and `/api/auth/register` and validates sessions via `/api/auth/me`, and an **Add ground** modal (requires login; submits to `POST /api/grounds` as `pending` admin review). Start the backend first to load grounds, sign in, or submit grounds.
 
 ### Backend Install & Run
 ```bash

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 
 export default function AuthPanel({
   mode,
+  notice,
   onModeChange,
   onClose,
   onAuthSuccess,
@@ -136,6 +137,12 @@ export default function AuthPanel({
             </svg>
           </button>
         </div>
+
+        {notice && (
+          <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-sm font-medium text-emerald-900">
+            {notice}
+          </div>
+        )}
 
         <div
           role="tablist"
