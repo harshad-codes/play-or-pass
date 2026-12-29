@@ -26,7 +26,80 @@ Local cricket players often waste trips because informal grounds are hard to dis
 - Deployment: Vercel, Render and MongoDB Atlas
 
 ## Project Status
-Requirements and architecture frozen. Implementation in progress.
+Requirements and architecture frozen. Initial project scaffold in place.
+
+## Local Setup
+
+### Prerequisites
+- Node.js (LTS recommended; tested with Node 24+)
+- npm
+
+### Environment Variables
+Copy `.env.example` to `.env` at the repository root and fill in values when connecting services (never commit `.env`):
+
+```bash
+cp .env.example .env
+```
+
+Variables defined in `.env.example`:
+- `PORT` — Backend API port (default: `5000`)
+- `MONGODB_URI` — MongoDB Atlas connection string (required when database features are added)
+- `JWT_SECRET` — Secret key for signing JWT tokens (required when auth is added)
+- `CLIENT_URL` — Allowed frontend origin for CORS (default: `http://localhost:5173`)
+- `WEATHER_API_KEY` — External weather API key (used later for rain/drying features)
+- `CLOUD_IMAGE_URL` — Cloud image storage base URL/config (used later for ground photos)
+
+The backend reads `.env` from the repository root first and falls back to `backend/.env` if present.
+
+### Install Dependencies
+Install root, frontend, and backend packages:
+
+```bash
+npm run install:all
+```
+
+Or install each separately:
+
+```bash
+# Root tooling (concurrently)
+npm install
+
+# Frontend (Vite + React + Tailwind CSS)
+cd frontend
+npm install
+
+# Backend (Express + ES modules)
+cd ../backend
+npm install
+```
+
+### Run Both Together (from repository root)
+```bash
+npm run dev
+```
+
+You can also run each app from the root with:
+- `npm run dev:frontend`
+- `npm run dev:backend`
+
+### Frontend Install & Run
+```bash
+cd frontend
+npm install
+npm run dev
+```
+- Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
+- Production build: `npm run build`
+
+### Backend Install & Run
+```bash
+cd backend
+npm install
+npm run dev
+```
+- Dev server: `http://localhost:5000` (uses `node --watch src/index.js`)
+- Start without watch: `npm start`
+- Health check: `GET http://localhost:5000/api/health` → `{ "status": "ok", "service": "PlayOrPass API" }`
 
 ## Documentation
 - [Problem Statement](docs/problem-statement.md)
