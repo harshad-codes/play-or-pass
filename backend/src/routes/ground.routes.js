@@ -4,13 +4,12 @@ import {
   getGroundById,
   listGrounds,
 } from '../controllers/ground.controller.js';
+import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
 
 router.get('/', listGrounds);
 router.get('/:id', getGroundById);
-
-// NOTE: Auth protection will be added in the auth step; this route is currently unprotected.
-router.post('/', createGround);
+router.post('/', requireAuth, createGround);
 
 export default router;

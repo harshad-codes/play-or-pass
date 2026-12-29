@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import { connectDB } from './config/db.js';
+import authRoutes from './routes/auth.routes.js';
 import groundRoutes from './routes/ground.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -31,6 +32,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api/auth', authRoutes);
 app.use('/api/grounds', groundRoutes);
 
 app.use((err, _req, res, _next) => {

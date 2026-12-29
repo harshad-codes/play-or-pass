@@ -152,8 +152,7 @@ export async function getGroundById(req, res, next) {
   }
 }
 
-// NOTE: Authentication and authorization middleware will be added in the auth step.
-// This endpoint is currently unprotected and must not be treated as secure in production.
+// Protected by requireAuth middleware in ground.routes.js.
 export async function createGround(req, res, next) {
   try {
     const {
