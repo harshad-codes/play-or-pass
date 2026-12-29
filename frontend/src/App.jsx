@@ -1,8 +1,22 @@
 import { useEffect, useState } from 'react';
 import AccessFilterChips from './components/AccessFilterChips.jsx';
+import AuthHeader from './components/AuthHeader.jsx';
+import AuthPanel from './components/AuthPanel.jsx';
 import GroundCard from './components/GroundCard.jsx';
+import {
+  clearStoredAuth,
+  getStoredAuth,
+  saveStoredAuth,
+} from './utils/authStorage.js';
 
 export default function App() {
+  const [authToken, setAuthToken] = useState(() => getStoredAuth().token);
+  const [currentUser, setCurrentUser] = useState(() => getStoredAuth().user);
+  const [checkingAuth, setCheckingAuth] = useState(() =>
+    Boolean(getStoredAuth().token)
+  );
+  const [authModalMode, setAuthModalMode] = useState(null);
+
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [accessType, setAccessType] = useState('');
@@ -11,6 +25,75 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    const initialToken = getStoredAuth().token;
+    if (!initialToken) {
+      setCheckingAuth(false);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    async function validateSession() {
+      setCheckingAuth(true);
+      try {
+        const response = await fetch('/api/auth/me', {
+          headers: {
+            Authorization: `Bearer ${initialToken}`,
+          },
+          signal: controller.signal,
+        });
+
+        if (getStoredAuth().token !== initialToken) {
+          return;
+        }
+
+        if (response.status === 401) {
+          clearStoredAuth();
+          setAuthToken(null);
+          setCurrentUser(null);
+          return;
+        }
+
+        if (!response.ok) {
+          return;
+        }
+
+        const data = await response.json();
+        if (data?.user && getStoredAuth().token === initialToken) {
+          const safeUser = saveStoredAuth(initialToken, data.user);
+          setAuthToken(initialToken);
+          setCurrentUser(safeUser);
+        }
+      } catch (err) {
+        if (err.name === 'AbortError') {
+          return;
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setCheckingAuth(false);
+        }
+      }
+    }
+
+    validateSession();
+
+    return () => controller.abort();
+  }, []);
+
+  function handleAuthSuccess(token, user) {
+    const safeUser = saveStoredAuth(token, user);
+    setAuthToken(token);
+    setCurrentUser(safeUser);
+    setAuthModalMode(null);
+  }
+
+  function handleLogout() {
+    clearStoredAuth();
+    setAuthToken(null);
+    setCurrentUser(null);
+  }
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -92,29 +175,39 @@ export default function App() {
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="border-b border-emerald-900/15 bg-emerald-900 text-white">
         <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
-          <div className="flex items-center gap-2.5">
-            <span
-              className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-emerald-100 ring-1 ring-inset ring-emerald-500/40"
-              aria-hidden="true"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.9"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                className="h-5 w-5"
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-700 text-emerald-100 ring-1 ring-inset ring-emerald-500/40"
+                aria-hidden="true"
               >
-                <circle cx="12" cy="12" r="8" />
-                <path d="M12 4v16" />
-                <path d="M8.5 8.5c1.5 1.5 1.5 5.5 0 7" />
-                <path d="M15.5 8.5c-1.5 1.5-1.5 5.5 0 7" />
-              </svg>
-            </span>
-            <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              PlayOrPass
-            </h1>
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="h-5 w-5"
+                >
+                  <circle cx="12" cy="12" r="8" />
+                  <path d="M12 4v16" />
+                  <path d="M8.5 8.5c1.5 1.5 1.5 5.5 0 7" />
+                  <path d="M15.5 8.5c-1.5 1.5-1.5 5.5 0 7" />
+                </svg>
+              </span>
+              <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
+                PlayOrPass
+              </h1>
+            </div>
+
+            <AuthHeader
+              user={authToken ? currentUser : null}
+              checkingAuth={checkingAuth}
+              onOpenLogin={() => setAuthModalMode('login')}
+              onOpenRegister={() => setAuthModalMode('register')}
+              onLogout={handleLogout}
+            />
           </div>
           <p className="mt-3 max-w-2xl text-sm leading-relaxed text-emerald-100 sm:text-base">
             Find a local ground. Check if it’s playable and free. Know the
@@ -291,6 +384,15 @@ export default function App() {
           yet.
         </div>
       </footer>
+
+      {authModalMode && (
+        <AuthPanel
+          mode={authModalMode}
+          onModeChange={setAuthModalMode}
+          onClose={() => setAuthModalMode(null)}
+          onAuthSuccess={handleAuthSuccess}
+        />
+      )}
     </div>
   );
 }
