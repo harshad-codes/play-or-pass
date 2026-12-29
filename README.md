@@ -101,6 +101,22 @@ npm run dev
 - Start without watch: `npm start`
 - Health check: `GET http://localhost:5000/api/health` → `{ "status": "ok", "service": "PlayOrPass API" }`
 
+### Seed Demo Grounds
+With `MONGODB_URI` configured in `.env`, seed 3 clearly labelled Chennai demo grounds (`isDemo: true`, `status: "approved"`, no live status data):
+
+```bash
+cd backend
+npm run seed:grounds
+```
+
+### Ground API Endpoints
+- `GET /api/grounds` — Returns approved grounds only by default.
+  - Optional filters: `search`, `area`, `accessType` (`public`, `college`, `permission-needed`, `restricted`)
+  - Optional nearby geospatial search: `lat`, `lng`, `radiusKm` (default radius: `5` km, max: `200` km)
+- `GET /api/grounds/:id` — Returns a single approved ground document by ID, or `404` if not found or not approved (`400` for invalid ID format).
+- `POST /api/grounds` — Validates required fields (`name`, `area`, `accessType`, GeoJSON `location` with `[longitude, latitude]`) and creates a new ground with `status: "pending"`.
+  - **Security note:** `POST /api/grounds` is currently unprotected. JWT authentication and authorization will be added in the auth step; do not treat this endpoint as secure yet.
+
 ## Documentation
 - [Problem Statement](docs/problem-statement.md)
 - [Requirements](docs/requirements.md)
