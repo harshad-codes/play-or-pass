@@ -16,11 +16,32 @@ dotenv.config();
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173';
+
+function normalizeOrigin(origin) {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+const configuredOrigins = (process.env.CLIENT_URL || '')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const allowedOrigins = new Set(['http://localhost:5173', ...configuredOrigins]);
 
 app.use(
   cors({
-    origin: CLIENT_URL,
+    origin(origin, callback) {
+      // Allow requests without an Origin header (e.g., health checks, curl, server-to-server).
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      if (allowedOrigins.has(normalizeOrigin(origin))) {
+        return callback(null, true);
+      }
+
+      return callback(null, false);
+    },
   })
 );
 app.use(express.json());
@@ -48,7 +69,7 @@ async function startServer() {
   try {
     await connectDB();
     app.listen(PORT, () => {
-      console.log(`PlayOrPass API running on http://localhost:${PORT}`);
+      console.log(`PlayOrPass API running on port ${PORT}`);
     });
   } catch (error) {
     console.error('Failed to start server:', error.message);

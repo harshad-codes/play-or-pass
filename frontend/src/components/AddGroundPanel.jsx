@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../utils/api.js';
 
 const ACCESS_OPTIONS = [
   { label: 'Select access type', value: '' },
@@ -201,7 +202,7 @@ export default function AddGroundPanel({
     };
 
     try {
-      const response = await fetch('/api/grounds', {
+      const response = await fetch(apiUrl('/grounds'), {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -233,7 +234,7 @@ export default function AddGroundPanel({
       onSuccess();
     } catch {
       setErrorMessage(
-        'Unable to reach the server. Please check that the backend is running on port 5000.'
+        'Unable to reach the server. Please check that the backend is running and reachable.'
       );
     } finally {
       setSubmitting(false);

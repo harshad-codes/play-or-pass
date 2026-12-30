@@ -122,6 +122,39 @@ npm run seed:grounds
 - `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID, or `404` if not found or not approved (`400` for invalid ID format).
 - `POST /api/grounds` — **Requires `Authorization: Bearer <token>`.** Validates required fields (`name`, `area`, `accessType`, GeoJSON `location` with `[longitude, latitude]`) and creates a new ground with `status: "pending"` and `isDemo: false`.
 
+## Deployment
+
+### Recommended Deployment Order
+1. Deploy the **backend** on Render (with MongoDB Atlas configured).
+2. Copy the deployed Render backend URL (for example, `https://playorpass-api.onrender.com`).
+3. Set `VITE_API_URL` in **Vercel** to that Render backend URL.
+4. Deploy the **frontend** on Vercel.
+5. Copy the deployed Vercel frontend URL, set `CLIENT_URL` in **Render** to that Vercel URL, and redeploy the backend so CORS allows the production frontend.
+
+### Database: MongoDB Atlas
+- Create a MongoDB Atlas cluster and database user with a strong password (never commit any connection URI or password).
+- In Atlas **Network Access**, allow connections from Render. For a student deployment on Render free tier (which does not use a fixed outbound IP), this may require allowing `0.0.0.0/0` paired with a strong database password.
+
+### Backend: Render
+A root [`render.yaml`](render.yaml) is included for Render Blueprint setup, or configure the Web Service manually:
+- **Root Directory:** `backend`
+- **Build Command:** `npm install`
+- **Start Command:** `npm start` (`node src/index.js`)
+- **Health Check Path:** `/api/health`
+- **Environment Variables:**
+  - `MONGODB_URI` — MongoDB Atlas connection string
+  - `JWT_SECRET` — Strong random signing secret for JWTs
+  - `CLIENT_URL` — Deployed Vercel frontend URL (supports comma-separated origins; `http://localhost:5173` is allowed automatically for local development)
+  - `PORT` is set automatically by Render (local fallback is `5000`)
+
+### Frontend: Vercel
+- **Root Directory:** `frontend`
+- **Build Command:** `npm run build`
+- **Output Directory:** `dist`
+- **Environment Variable:**
+  - `VITE_API_URL` — Deployed Render backend URL (e.g., `https://<your-render-service>.onrender.com`). Trailing slashes and an optional trailing `/api` are handled automatically. If unset locally, the frontend uses `/api` via the Vite dev proxy.
+- See `frontend/.env.example` for the blank `VITE_API_URL=` placeholder.
+
 ## Documentation
 - [Problem Statement](docs/problem-statement.md)
 - [Requirements](docs/requirements.md)

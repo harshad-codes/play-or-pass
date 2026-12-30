@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { apiUrl } from '../utils/api.js';
 
 export default function AuthPanel({
   mode,
@@ -43,7 +44,7 @@ export default function AuthPanel({
     setErrorMessage('');
     setErrorDetails([]);
 
-    const endpoint = isRegister ? '/api/auth/register' : '/api/auth/login';
+    const endpoint = apiUrl(isRegister ? '/auth/register' : '/auth/login');
     const payload = isRegister
       ? { name: name.trim(), email: email.trim(), password }
       : { email: email.trim(), password };
@@ -80,7 +81,7 @@ export default function AuthPanel({
       onAuthSuccess(data.token, data.user);
     } catch {
       setErrorMessage(
-        'Unable to reach the server. Please check that the backend is running on port 5000.'
+        'Unable to reach the server. Please check that the backend is running and reachable.'
       );
     } finally {
       setSubmitting(false);

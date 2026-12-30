@@ -4,6 +4,7 @@ import AddGroundPanel from './components/AddGroundPanel.jsx';
 import AuthHeader from './components/AuthHeader.jsx';
 import AuthPanel from './components/AuthPanel.jsx';
 import GroundCard from './components/GroundCard.jsx';
+import { apiUrl } from './utils/api.js';
 import {
   clearStoredAuth,
   getStoredAuth,
@@ -42,7 +43,7 @@ export default function App() {
     async function validateSession() {
       setCheckingAuth(true);
       try {
-        const response = await fetch('/api/auth/me', {
+        const response = await fetch(apiUrl('/auth/me'), {
           headers: {
             Authorization: `Bearer ${initialToken}`,
           },
@@ -152,7 +153,9 @@ export default function App() {
         }
 
         const queryString = params.toString();
-        const url = queryString ? `/api/grounds?${queryString}` : '/api/grounds';
+        const url = queryString
+          ? apiUrl(`/grounds?${queryString}`)
+          : apiUrl('/grounds');
 
         const response = await fetch(url, { signal: controller.signal });
         let data = null;
@@ -418,8 +421,8 @@ export default function App() {
               </h2>
               <p className="mt-1.5 text-sm text-rose-800">{error}</p>
               <p className="mt-1 text-sm text-rose-700">
-                Please check that the PlayOrPass backend server is running on
-                port 5000 and connected to MongoDB.
+                Please check that the PlayOrPass backend server is running and
+                connected to MongoDB.
               </p>
               <button
                 type="button"
