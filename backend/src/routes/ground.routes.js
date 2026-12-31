@@ -10,6 +10,7 @@ import {
   cancelMyHeadingIntent,
   upsertHeadingIntent,
 } from '../controllers/heading.controller.js';
+import { getGroundInsights } from '../controllers/insights.controller.js';
 import { createGroundReport } from '../controllers/report.controller.js';
 import { createGroundRule } from '../controllers/rule.controller.js';
 import { requireAuth } from '../middleware/auth.js';
@@ -18,6 +19,7 @@ const router = Router();
 
 router.get('/', listGrounds);
 router.get('/:id/alternatives', getGroundAlternatives);
+router.get('/:id/insights', getGroundInsights);
 router.get('/:id', getGroundById);
 router.post('/', requireAuth, createGround);
 router.post('/:id/reports', requireAuth, createGroundReport);

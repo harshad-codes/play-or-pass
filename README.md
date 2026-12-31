@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section, **Nearby alternatives** ranking, **Boundary presets**, **Gully rules**, a status report form, and recent reports. Includes a Login/Register modal, an **Add ground** modal (`POST /api/grounds`, saved as `pending`), and an **Admin** moderation panel visible only when logged in as an admin (rule/report deletion is API-only this release).
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, **Rain & drying** + **Usual busy pattern** insights, **Heading there**, **Nearby alternatives** ranking, **Boundary presets**, **Gully rules**, a status report form, and recent reports. Includes a Login/Register modal, an **Add ground** modal (`POST /api/grounds`, saved as `pending`), and an **Admin** moderation panel visible only when logged in as an admin (rule/report deletion is API-only this release).
 
 ### Backend Install & Run
 ```bash
@@ -219,6 +219,18 @@ npm --prefix backend run make:admin -- user@example.com
 
 - Requires `MONGODB_URI` in `.env`. Never share or commit admin emails, passwords, tokens, or connection strings.
 - The script prints only the promoted user's `name`, `email`, and `role` (never URIs, passwords, or tokens).
+
+### Rain, Drying & Usual Busy Pattern API
+- `GET /api/grounds/:id/insights` — Public (`Cache-Control: no-store`). Returns `{ groundId, weather, drying, busyPattern }` for approved grounds (`404` otherwise, `400` on invalid ID).
+- **Weather source:** Uses the free **Open-Meteo** forecast API (no API key required) with a 5-second `AbortController` timeout and an in-memory 30-minute cache keyed by rounded coordinates (`lat.toFixed(2),lng.toFixed(2)`). If Open-Meteo is unreachable or fails, the endpoint still returns `200` with `weather: null` plus report-based drying/busy pattern data so the detail page never breaks.
+- **Drying estimate rules (estimate only — not a guarantee):**
+  - Combines recent rainfall (`rainLast24hMm`, `rainingNow`, `rainNext6hMm`, `maxRainProbabilityNext6h`), ground `surfaceType` (`concrete`/`turf` drain faster; `mud` holds water and dries slower), and the latest active condition report.
+  - Active `waterlogged` report overrides to `waterlogged-risk`; active `wet` raises to at least `likely-wet` (or `waterlogged-risk` with heavy rain); active `playable` respects `likely-dry` unless raining or heavy upcoming rain is forecast.
+  - If both weather data and active condition report are missing, returns `dryingLevel: "unknown"` with `estimatedDryBy: null`.
+- **Usual busy pattern honesty:**
+  - Uses `StatusReport` records from the last `28` days bucketed by `Asia/Kolkata` (IST) hour (`empty=0`, `few=1`, `busy=2`, `full=3`).
+  - Confidence thresholds by total samples: `<5` = `low` (returns `"Not enough reports yet to show a usual pattern."` with no fabricated busiest/quietest hours), `5–14` = `medium`, `15+` = `high`.
+  - `busiestHours` and `quietestHours` only include hours with `sampleCount >= 2`.
 
 ## Deployment
 

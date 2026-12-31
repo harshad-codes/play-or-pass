@@ -14,6 +14,7 @@ import {
   formatTimestamp,
 } from '../utils/statusFormat.js';
 import BoundarySection from './BoundarySection.jsx';
+import GroundInsightsSection from './GroundInsightsSection.jsx';
 import GullyRulesSection from './GullyRulesSection.jsx';
 import HeadingThereSection from './HeadingThereSection.jsx';
 import NearbyAlternativesSection from './NearbyAlternativesSection.jsx';
@@ -36,6 +37,7 @@ export default function GroundDetailView({
   const [votingReportId, setVotingReportId] = useState(null);
   const [voteErrors, setVoteErrors] = useState({});
   const [voteFeedback, setVoteFeedback] = useState('');
+  const [insightsRefreshKey, setInsightsRefreshKey] = useState(0);
   const latestRequestIdRef = useRef(0);
 
   const fetchGroundDetail = useCallback(
@@ -146,6 +148,7 @@ export default function GroundDetailView({
     }
     setVoteFeedback('');
     setVoteErrors({});
+    setInsightsRefreshKey((key) => key + 1);
     await fetchGroundDetail(undefined, { silent: true });
   }
 
@@ -725,6 +728,12 @@ export default function GroundDetailView({
           </div>
         )}
       </section>
+
+      {/* Rain & Drying + Usual Busy Pattern */}
+      <GroundInsightsSection
+        groundId={groundId}
+        refreshTrigger={insightsRefreshKey}
+      />
 
       {/* Heading There */}
       <HeadingThereSection
