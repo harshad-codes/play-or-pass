@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section (arrival chips, count, cancel), recent reports, a status report form, and confirm/dispute voting. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section (arrival chips, count, cancel), **Boundary presets** (last-used boundary, landmarks, manual polygon tracing), **Gully rules** (categories, tags, confirm/dispute voting), a status report form, and recent reports. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
 
 ### Backend Install & Run
 ```bash
@@ -119,7 +119,7 @@ npm run seed:grounds
 - `GET /api/grounds` — Public. Returns approved grounds only by default, each including `liveSummary` and `headingSummary` (`{ count, nextArrivalAt, latestExpiresAt }`). Sets `Cache-Control: no-store`.
   - Optional filters: `search`, `area`, `accessType` (`public`, `college`, `permission-needed`, `restricted`)
   - Optional nearby geospatial search: `lat`, `lng`, `radiusKm` (default radius: `5` km, max: `200` km)
-- `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID with `liveSummary`, `headingSummary`, `myHeadingIntent` (populated if a valid Bearer token is provided; `null` for guests or invalid/expired optional tokens so guest detail never breaks), and `recentReports` (latest 10 reports, newest first, reporter display name only, expiry flags, and confirmation/dispute counts), or `404` if not found or not approved (`400` for invalid ID format). Sets `Cache-Control: no-store`.
+- `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID with `liveSummary`, `headingSummary`, `myHeadingIntent` (populated if a valid Bearer token is provided; `null` for guests or invalid/expired optional tokens so guest detail never breaks), `boundaries` (latest/last-used first, max 10, creator display name only), `lastUsedBoundary` (newest `lastUsedAt` or `null`), `rules` (newest first, max 20, creator display name only, `confirmations`/`disputes`), and `recentReports` (latest 10 reports, newest first, reporter display name only, expiry flags, and confirmation/dispute counts), or `404` if not found or not approved (`400` for invalid ID format). Sets `Cache-Control: no-store`.
 - `POST /api/grounds` — **Requires `Authorization: Bearer <token>`.** Validates required fields (`name`, `area`, `accessType`, GeoJSON `location` with `[longitude, latitude]`) and creates a new ground with `status: "pending"` and `isDemo: false`.
 
 ### Heading-There Intent API
@@ -158,6 +158,22 @@ Confidence (`"high"`, `"medium"`, or `"low"`) is computed deterministically for 
    - `score >= 3` → `"high"`
    - `score >= 1` → `"medium"`
    - otherwise → `"low"`
+
+### Boundary Presets & Gully Rules API
+All write endpoints require `Authorization: Bearer <token>` and only accept approved grounds (`404` for missing, `pending`, or `rejected`). Public responses expose user display names only (never email, `passwordHash`, or token).
+
+- `POST /api/grounds/:id/boundaries` — Creates a boundary preset (`201 { boundary }`):
+  - `name` (required string, max `60`)
+  - `presetType`: `tennis-ball`, `leather-ball`, `small-sided`, `custom` (required)
+  - `description` (optional string, max `300`)
+  - `landmarks` (optional array of strings, max `8` items, each max `80` chars)
+  - `polygonPoints` (optional array of `{ x, y }` normalized `0`–`100`; must be empty `0` points or `3`–`20` points). These are manually traced coordinates on a simple ground canvas (**not GPS/map coordinates and not to scale**).
+- `POST /api/boundaries/:id/use` — Marks a boundary preset as used now (`lastUsedAt = now`, `lastUsedBy = current user`) and returns `200 { boundary }`. The preset with the newest `lastUsedAt` is surfaced as `lastUsedBoundary`.
+- `POST /api/grounds/:id/rules` — Creates a local gully rule (`201 { rule }` with `confirmations: 0`, `disputes: 0`):
+  - `category`: `boundary`, `dismissal`, `bowling`, `batting`, `fielding`, `equipment`, `other` (required)
+  - `tag` (optional): `tree-is-four`, `wall-is-six`, `road-is-out`, `one-bounce-out`, `last-man-stands`, `common-player`, `no-lb`, `wide-rules`, `other`
+  - `text` (required string, max `160`)
+- `POST /api/rules/:id/votes` — Body `{ type: "confirm" | "dispute" }`. Upserts one vote per user per rule and returns `200 { rule }` with updated `confirmations` and `disputes`. Voting on your own rule returns `400` (`"You cannot confirm or dispute your own rule."`).
 
 ## Deployment
 

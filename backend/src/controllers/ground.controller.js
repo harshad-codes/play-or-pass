@@ -11,6 +11,10 @@ import Ground, {
 import HeadingIntent from '../models/HeadingIntent.js';
 import StatusReport from '../models/StatusReport.js';
 import {
+  getGroundBoundaries,
+  getGroundRules,
+} from '../utils/boundaryAndRules.js';
+import {
   emptyHeadingSummary,
   getGroundHeadingSummary,
   getHeadingSummariesForGrounds,
@@ -182,24 +186,32 @@ export async function getGroundById(req, res, next) {
 
     const now = new Date();
     const optionalUser = await getOptionalAuthUser(req);
-    const [liveSummary, headingSummary, rawRecentReports, myIntentDoc] =
-      await Promise.all([
-        getGroundLiveSummary(ground._id, now),
-        getGroundHeadingSummary(ground._id, now),
-        StatusReport.find({ ground: ground._id })
-          .sort({ createdAt: -1 })
-          .limit(RECENT_REPORTS_LIMIT)
-          .populate('reportedBy', 'name')
-          .lean(),
-        optionalUser
-          ? HeadingIntent.findOne({
-              ground: ground._id,
-              user: optionalUser._id,
-              cancelledAt: null,
-              expiresAt: { $gt: now },
-            }).lean()
-          : Promise.resolve(null),
-      ]);
+    const [
+      liveSummary,
+      headingSummary,
+      rawRecentReports,
+      myIntentDoc,
+      boundaryData,
+      rules,
+    ] = await Promise.all([
+      getGroundLiveSummary(ground._id, now),
+      getGroundHeadingSummary(ground._id, now),
+      StatusReport.find({ ground: ground._id })
+        .sort({ createdAt: -1 })
+        .limit(RECENT_REPORTS_LIMIT)
+        .populate('reportedBy', 'name')
+        .lean(),
+      optionalUser
+        ? HeadingIntent.findOne({
+            ground: ground._id,
+            user: optionalUser._id,
+            cancelledAt: null,
+            expiresAt: { $gt: now },
+          }).lean()
+        : Promise.resolve(null),
+      getGroundBoundaries(ground._id),
+      getGroundRules(ground._id),
+    ]);
 
     const countsByReportId = await getVoteCountsByReportIds(
       rawRecentReports.map((report) => report._id)
@@ -217,6 +229,9 @@ export async function getGroundById(req, res, next) {
       myHeadingIntent: myIntentDoc
         ? serializeHeadingIntent(myIntentDoc, now)
         : null,
+      boundaries: boundaryData.boundaries,
+      lastUsedBoundary: boundaryData.lastUsedBoundary,
+      rules,
       recentReports,
     });
   } catch (error) {

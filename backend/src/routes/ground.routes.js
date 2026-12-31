@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { createBoundaryPreset } from '../controllers/boundary.controller.js';
 import {
   createGround,
   getGroundById,
@@ -9,6 +10,7 @@ import {
   upsertHeadingIntent,
 } from '../controllers/heading.controller.js';
 import { createGroundReport } from '../controllers/report.controller.js';
+import { createGroundRule } from '../controllers/rule.controller.js';
 import { requireAuth } from '../middleware/auth.js';
 
 const router = Router();
@@ -19,5 +21,7 @@ router.post('/', requireAuth, createGround);
 router.post('/:id/reports', requireAuth, createGroundReport);
 router.post('/:id/heading-intents', requireAuth, upsertHeadingIntent);
 router.delete('/:id/heading-intents/me', requireAuth, cancelMyHeadingIntent);
+router.post('/:id/boundaries', requireAuth, createBoundaryPreset);
+router.post('/:id/rules', requireAuth, createGroundRule);
 
 export default router;

@@ -13,6 +13,8 @@ import {
   formatRelativeAgeFromIso,
   formatTimestamp,
 } from '../utils/statusFormat.js';
+import BoundarySection from './BoundarySection.jsx';
+import GullyRulesSection from './GullyRulesSection.jsx';
 import HeadingThereSection from './HeadingThereSection.jsx';
 import StatusReportForm from './StatusReportForm.jsx';
 
@@ -170,6 +172,106 @@ export default function GroundDetailView({
     if (refetch) {
       await fetchGroundDetail(undefined, { silent: true });
     }
+  }
+
+  function sortBoundariesClient(list) {
+    return [...list].sort((a, b) => {
+      const aUsed = a.lastUsedAt ? new Date(a.lastUsedAt).getTime() : 0;
+      const bUsed = b.lastUsedAt ? new Date(b.lastUsedAt).getTime() : 0;
+      if (aUsed !== bUsed) {
+        return bUsed - aUsed;
+      }
+      const aCreated = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bCreated = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bCreated - aCreated;
+    });
+  }
+
+  function handleBoundaryCreated(newBoundary) {
+    if (!newBoundary) {
+      return;
+    }
+    latestRequestIdRef.current += 1;
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const existing = Array.isArray(prev.boundaries) ? prev.boundaries : [];
+      const nextBoundaries = sortBoundariesClient([
+        newBoundary,
+        ...existing.filter((item) => item._id !== newBoundary._id),
+      ]).slice(0, 10);
+      const nextLastUsed = nextBoundaries[0]?.lastUsedAt
+        ? nextBoundaries[0]
+        : null;
+      return {
+        ...prev,
+        boundaries: nextBoundaries,
+        lastUsedBoundary: nextLastUsed,
+      };
+    });
+  }
+
+  function handleBoundaryMarkedUsed(updatedBoundary) {
+    if (!updatedBoundary) {
+      return;
+    }
+    latestRequestIdRef.current += 1;
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const existing = Array.isArray(prev.boundaries) ? prev.boundaries : [];
+      const nextBoundaries = sortBoundariesClient([
+        updatedBoundary,
+        ...existing.filter((item) => item._id !== updatedBoundary._id),
+      ]).slice(0, 10);
+      return {
+        ...prev,
+        boundaries: nextBoundaries,
+        lastUsedBoundary: updatedBoundary,
+      };
+    });
+  }
+
+  function handleRuleCreated(newRule) {
+    if (!newRule) {
+      return;
+    }
+    latestRequestIdRef.current += 1;
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const existing = Array.isArray(prev.rules) ? prev.rules : [];
+      const nextRules = [
+        newRule,
+        ...existing.filter((item) => item._id !== newRule._id),
+      ].slice(0, 20);
+      return {
+        ...prev,
+        rules: nextRules,
+      };
+    });
+  }
+
+  function handleRuleUpdated(updatedRule) {
+    if (!updatedRule) {
+      return;
+    }
+    latestRequestIdRef.current += 1;
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      const existing = Array.isArray(prev.rules) ? prev.rules : [];
+      return {
+        ...prev,
+        rules: existing.map((item) =>
+          item._id === updatedRule._id ? updatedRule : item
+        ),
+      };
+    });
   }
 
   async function handleVote(reportId, type) {
@@ -632,6 +734,31 @@ export default function GroundDetailView({
         onRequireLogin={onRequireLogin}
         onUnauthorized={onUnauthorized}
         onHeadingUpdated={handleHeadingUpdated}
+      />
+
+      {/* Boundary Presets */}
+      <BoundarySection
+        groundId={groundId}
+        boundaries={Array.isArray(ground.boundaries) ? ground.boundaries : []}
+        lastUsedBoundary={ground.lastUsedBoundary ?? null}
+        token={token}
+        isLoggedIn={isLoggedIn}
+        onRequireLogin={onRequireLogin}
+        onUnauthorized={onUnauthorized}
+        onBoundaryCreated={handleBoundaryCreated}
+        onBoundaryMarkedUsed={handleBoundaryMarkedUsed}
+      />
+
+      {/* Gully Rules */}
+      <GullyRulesSection
+        groundId={groundId}
+        rules={Array.isArray(ground.rules) ? ground.rules : []}
+        token={token}
+        isLoggedIn={isLoggedIn}
+        onRequireLogin={onRequireLogin}
+        onUnauthorized={onUnauthorized}
+        onRuleCreated={handleRuleCreated}
+        onRuleUpdated={handleRuleUpdated}
       />
 
       {/* Report Status Form */}
