@@ -1,8 +1,38 @@
 export const WEATHER_CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes
-export const WEATHER_TIMEOUT_MS = 5000; // 5 seconds
+export const WEATHER_TIMEOUT_MS = 8000; // 8 seconds
+export const WEATHER_MAX_ATTEMPTS = 2; // initial attempt + 1 retry
 export const IST_OFFSET_MS = 5.5 * 60 * 60 * 1000; // Asia/Kolkata (UTC+05:30)
 
+export const WEATHER_REQUEST_HEADERS = {
+  Accept: 'application/json',
+  'User-Agent': 'PlayOrPass/1.0',
+};
+
 const weatherCache = new Map();
+
+/**
+ * Extracts { lat, lng } from a GeoJSON Point { type: 'Point', coordinates: [lng, lat] }.
+ */
+export function extractLatLngFromLocation(location) {
+  const coords = location?.coordinates;
+  if (
+    !Array.isArray(coords) ||
+    coords.length !== 2 ||
+    !Number.isFinite(coords[0]) ||
+    !Number.isFinite(coords[1])
+  ) {
+    return null;
+  }
+
+  const lng = coords[0];
+  const lat = coords[1];
+
+  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+    return null;
+  }
+
+  return { lat, lng };
+}
 
 export function getWeatherCacheKey(lat, lng) {
   return `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
@@ -132,6 +162,7 @@ export async function fetchWeatherForCoords(
     now = new Date(),
     ttlMs = WEATHER_CACHE_TTL_MS,
     timeoutMs = WEATHER_TIMEOUT_MS,
+    maxAttempts = WEATHER_MAX_ATTEMPTS,
   } = {}
 ) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
@@ -146,38 +177,61 @@ export async function fetchWeatherForCoords(
     return cached.data;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const url = buildOpenMeteoUrl(lat, lng);
 
-  try {
-    const response = await fetchImpl(buildOpenMeteoUrl(lat, lng), {
-      signal: controller.signal,
-    });
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
 
-    if (!response.ok) {
-      console.warn(`Open-Meteo returned HTTP ${response.status}`);
+    try {
+      const response = await fetchImpl(url, {
+        headers: WEATHER_REQUEST_HEADERS,
+        signal: controller.signal,
+      });
+
+      if (!response.ok) {
+        console.warn(
+          `[weather] Open-Meteo HTTP ${response.status} (attempt ${attempt}/${maxAttempts}, coords ${key})`
+        );
+        // Retry once only on transient 5xx/429 responses.
+        const isRetryableStatus =
+          response.status >= 500 || response.status === 429;
+        if (isRetryableStatus && attempt < maxAttempts) {
+          continue;
+        }
+        return null;
+      }
+
+      const payload = await response.json();
+      const parsed = parseOpenMeteoForecast(payload, new Date(nowMs));
+      if (!parsed) {
+        console.warn(
+          `[weather] Open-Meteo returned empty/invalid payload (coords ${key})`
+        );
+        return null;
+      }
+
+      weatherCache.set(key, {
+        cachedAtMs: nowMs,
+        data: parsed,
+      });
+
+      return parsed;
+    } catch (error) {
+      const errorName = error?.name || 'Error';
+      const errorMessage = error?.message || 'Unknown error';
+      const causeText = error?.cause?.code || error?.cause?.message || '';
+      console.warn(
+        `[weather] Open-Meteo fetch failed (attempt ${attempt}/${maxAttempts}, coords ${key}): ${errorName}: ${errorMessage}${causeText ? ` (cause: ${causeText})` : ''}`
+      );
+      if (attempt < maxAttempts) {
+        continue;
+      }
       return null;
+    } finally {
+      clearTimeout(timer);
     }
-
-    const payload = await response.json();
-    const parsed = parseOpenMeteoForecast(payload, new Date(nowMs));
-    if (!parsed) {
-      return null;
-    }
-
-    weatherCache.set(key, {
-      cachedAtMs: nowMs,
-      data: parsed,
-    });
-
-    return parsed;
-  } catch (error) {
-    console.warn(
-      'Weather lookup failed:',
-      error?.name === 'AbortError' ? 'timeout' : error?.message || 'error'
-    );
-    return null;
-  } finally {
-    clearTimeout(timer);
   }
+
+  return null;
 }

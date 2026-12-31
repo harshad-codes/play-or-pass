@@ -8,7 +8,10 @@ import {
   estimateDrying,
 } from '../utils/groundInsights.js';
 import { getGroundLiveSummary } from '../utils/liveSummary.js';
-import { fetchWeatherForCoords } from '../utils/weatherClient.js';
+import {
+  extractLatLngFromLocation,
+  fetchWeatherForCoords,
+} from '../utils/weatherClient.js';
 
 function ensureDatabase(res) {
   if (!isDbConnected()) {
@@ -43,16 +46,16 @@ export async function getGroundInsights(req, res, next) {
       now.getTime() - BUSY_PATTERN_DAYS * 24 * 60 * 60 * 1000
     );
 
-    const coords = ground.location?.coordinates;
-    const hasCoords =
-      Array.isArray(coords) &&
-      coords.length === 2 &&
-      Number.isFinite(coords[0]) &&
-      Number.isFinite(coords[1]);
+    const latLng = extractLatLngFromLocation(ground.location);
+    if (!latLng) {
+      console.warn(
+        `[weather] Ground ${ground._id} has missing or invalid coordinates`
+      );
+    }
 
     const [weather, liveSummary, historyReports] = await Promise.all([
-      hasCoords
-        ? fetchWeatherForCoords(coords[1], coords[0], { now })
+      latLng
+        ? fetchWeatherForCoords(latLng.lat, latLng.lng, { now })
         : Promise.resolve(null),
       getGroundLiveSummary(ground._id, now),
       StatusReport.find({
