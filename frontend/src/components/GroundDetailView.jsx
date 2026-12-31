@@ -16,6 +16,7 @@ import {
 import BoundarySection from './BoundarySection.jsx';
 import GullyRulesSection from './GullyRulesSection.jsx';
 import HeadingThereSection from './HeadingThereSection.jsx';
+import NearbyAlternativesSection from './NearbyAlternativesSection.jsx';
 import StatusReportForm from './StatusReportForm.jsx';
 
 export default function GroundDetailView({
@@ -23,6 +24,7 @@ export default function GroundDetailView({
   token,
   isLoggedIn,
   onBack,
+  onSelectGround,
   onRequireLogin,
   onUnauthorized,
   onGroundSummaryUpdated,
@@ -734,6 +736,12 @@ export default function GroundDetailView({
         onRequireLogin={onRequireLogin}
         onUnauthorized={onUnauthorized}
         onHeadingUpdated={handleHeadingUpdated}
+      />
+
+      {/* Nearby Alternatives */}
+      <NearbyAlternativesSection
+        groundId={groundId}
+        onSelectGround={onSelectGround}
       />
 
       {/* Boundary Presets */}

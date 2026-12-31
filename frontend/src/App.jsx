@@ -297,10 +297,15 @@ export default function App() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
         {selectedGroundId ? (
           <GroundDetailView
+            key={selectedGroundId}
             groundId={selectedGroundId}
             token={authToken}
             isLoggedIn={Boolean(authToken && currentUser)}
             onBack={() => setSelectedGroundId(null)}
+            onSelectGround={(nextId) => {
+              setSelectedGroundId(nextId);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onRequireLogin={handleRequireLogin}
             onUnauthorized={handleAuthExpired}
             onGroundSummaryUpdated={handleGroundSummaryUpdated}

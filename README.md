@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section (arrival chips, count, cancel), **Boundary presets** (last-used boundary, landmarks, manual polygon tracing), **Gully rules** (categories, tags, confirm/dispute voting), a status report form, and recent reports. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section, **Nearby alternatives** ranking, **Boundary presets** (last-used boundary, landmarks, manual polygon tracing), **Gully rules**, a status report form, and recent reports. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
 
 ### Backend Install & Run
 ```bash
@@ -174,6 +174,26 @@ All write endpoints require `Authorization: Bearer <token>` and only accept appr
   - `tag` (optional): `tree-is-four`, `wall-is-six`, `road-is-out`, `one-bounce-out`, `last-man-stands`, `common-player`, `no-lb`, `wide-rules`, `other`
   - `text` (required string, max `160`)
 - `POST /api/rules/:id/votes` — Body `{ type: "confirm" | "dispute" }`. Upserts one vote per user per rule and returns `200 { rule }` with updated `confirmations` and `disputes`. Voting on your own rule returns `400` (`"You cannot confirm or dispute your own rule."`).
+
+### Nearby Alternatives API
+- `GET /api/grounds/:id/alternatives` — Public (`Cache-Control: no-store`). Ranks other approved grounds within `radiusKm` of the user's location (if `lat` & `lng` are provided) or the source ground.
+  - Query params (all optional): `lat`, `lng` (must be provided together), `radiusKm` (default `10`, max `25`), `limit` (default `5`, max `10`). Invalid values return `400`; missing/`pending`/`rejected` source ground returns `404`.
+  - Excludes the source ground and any `accessType: "restricted"` grounds. `permission-needed` grounds remain eligible but are penalized and warned.
+  - Reuses batched `liveSummary` and `headingSummary` helpers (no N+1).
+  - Returns `{ sourceGroundId, distanceFrom, radiusKm, count, alternatives }` where `distanceFrom` is `"you"` or `"this ground"`, sorted by `score` desc then `distanceKm` asc.
+
+#### Ranking Formula (Base Score: `50`, clamped to `0–100`)
+| Factor | Points |
+| --- | --- |
+| Condition | `playable` `+25`, `wet` `-10`, `waterlogged` `-35`, `lights-off` `-20`, `unsafe` `-45`, unknown `0` (adds warning `"Condition unknown"`) |
+| Crowd | `empty` `+20`, `few` `+12`, `busy` `-12`, `full` `-30`, unknown `0` (adds warning `"Crowd unknown"`) |
+| Heading intents | `-3` per active player heading there (capped at `-15`) |
+| Distance | `-2` per km beyond `1` km (capped at `-20`) |
+| Access type | `public` `+5`, `college` `0`, `permission-needed` `-10` (adds warning `"Permission needed"`) |
+| Confidence | `high` `+5`, `medium` `0`, `low` `-5` (conservative across active metrics; `0` when both unknown) |
+
+- **Unknown-status honesty:** Unknown/expired condition or crowd never receives a positive boost and is never presented as playable or free. The UI highlights `#1` as `"Best alternative now"` only when `score >= 60`.
+- **Location privacy:** Optional browser geolocation coordinates are sent only on the alternatives query to compute distances and are never stored or sent elsewhere.
 
 ## Deployment
 

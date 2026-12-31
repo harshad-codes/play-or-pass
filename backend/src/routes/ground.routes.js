@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { getGroundAlternatives } from '../controllers/alternatives.controller.js';
 import { createBoundaryPreset } from '../controllers/boundary.controller.js';
 import {
   createGround,
@@ -16,6 +17,7 @@ import { requireAuth } from '../middleware/auth.js';
 const router = Router();
 
 router.get('/', listGrounds);
+router.get('/:id/alternatives', getGroundAlternatives);
 router.get('/:id', getGroundById);
 router.post('/', requireAuth, createGround);
 router.post('/:id/reports', requireAuth, createGroundReport);
