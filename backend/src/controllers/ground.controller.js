@@ -32,6 +32,24 @@ const DEFAULT_RADIUS_KM = 5;
 const MAX_RADIUS_KM = 200;
 const RECENT_REPORTS_LIMIT = 10;
 
+export const PUBLIC_GROUND_SELECT =
+  '-submittedBy -reviewedBy -reviewedAt -rejectionReason -__v';
+
+export function serializePublicGround(ground) {
+  if (!ground || typeof ground !== 'object') {
+    return ground;
+  }
+  const {
+    submittedBy: _submittedBy,
+    reviewedBy: _reviewedBy,
+    reviewedAt: _reviewedAt,
+    rejectionReason: _rejectionReason,
+    __v: _v,
+    ...publicFields
+  } = ground;
+  return publicFields;
+}
+
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -134,7 +152,9 @@ export async function listGrounds(req, res, next) {
       };
     }
 
-    const grounds = await Ground.find(filter).lean();
+    const grounds = await Ground.find(filter)
+      .select(PUBLIC_GROUND_SELECT)
+      .lean();
     const groundIds = grounds.map((ground) => ground._id);
     const now = new Date();
     const [summariesByGroundId, headingSummariesByGroundId] = await Promise.all([
@@ -145,7 +165,7 @@ export async function listGrounds(req, res, next) {
     const groundsWithSummary = grounds.map((ground) => {
       const key = String(ground._id);
       return {
-        ...ground,
+        ...serializePublicGround(ground),
         liveSummary: summariesByGroundId.get(key) ?? emptyLiveSummary(),
         headingSummary:
           headingSummariesByGroundId.get(key) ?? emptyHeadingSummary(),
@@ -176,7 +196,9 @@ export async function getGroundById(req, res, next) {
       });
     }
 
-    const ground = await Ground.findOne({ _id: id, status: 'approved' }).lean();
+    const ground = await Ground.findOne({ _id: id, status: 'approved' })
+      .select(PUBLIC_GROUND_SELECT)
+      .lean();
 
     if (!ground) {
       return res.status(404).json({
@@ -223,7 +245,7 @@ export async function getGroundById(req, res, next) {
 
     res.set('Cache-Control', 'no-store');
     return res.status(200).json({
-      ...ground,
+      ...serializePublicGround(ground),
       liveSummary,
       headingSummary,
       myHeadingIntent: myIntentDoc

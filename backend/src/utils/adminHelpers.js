@@ -3,6 +3,7 @@ import { haversineKm } from './alternativesRanking.js';
 
 export const DUPLICATE_RADIUS_KM = 0.5;
 export const MAX_REJECTION_REASON_LENGTH = 200;
+export const DEFAULT_HIDE_REASON = 'Hidden by admin';
 export const ADMIN_GROUND_STATUS_FILTERS = [
   'pending',
   'approved',
@@ -10,6 +11,52 @@ export const ADMIN_GROUND_STATUS_FILTERS = [
   'all',
 ];
 export const REVIEW_ACTIONS = ['approve', 'reject'];
+
+export function checkHideEligibility(ground) {
+  if (ground?.isDemo) {
+    return {
+      ok: false,
+      status: 400,
+      error: 'Demo grounds cannot be hidden.',
+    };
+  }
+  if (ground?.status !== 'approved') {
+    return {
+      ok: false,
+      status: 409,
+      error: `Only approved grounds can be hidden. This ground is currently ${ground?.status}.`,
+    };
+  }
+  return { ok: true };
+}
+
+export function validateHidePayload(body) {
+  const { rejectionReason } = body ?? {};
+  const errors = [];
+  let trimmedReason = DEFAULT_HIDE_REASON;
+
+  if (rejectionReason !== undefined && rejectionReason !== null) {
+    if (typeof rejectionReason !== 'string') {
+      errors.push('rejectionReason must be a string if provided.');
+    } else {
+      const candidate = rejectionReason.trim();
+      if (candidate.length > MAX_REJECTION_REASON_LENGTH) {
+        errors.push(
+          `rejectionReason must be at most ${MAX_REJECTION_REASON_LENGTH} characters.`
+        );
+      } else if (candidate) {
+        trimmedReason = candidate;
+      }
+    }
+  }
+
+  return {
+    errors,
+    sanitized: {
+      rejectionReason: trimmedReason,
+    },
+  };
+}
 
 export function normalizeGroundName(name) {
   return String(name || '')

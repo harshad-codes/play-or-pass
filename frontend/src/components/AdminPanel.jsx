@@ -38,6 +38,8 @@ export default function AdminPanel({
   const [accessDrafts, setAccessDrafts] = useState({});
   const [rejectingId, setRejectingId] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [hidingId, setHidingId] = useState(null);
+  const [hideReason, setHideReason] = useState('');
   const [reviewingId, setReviewingId] = useState(null);
   const [reviewErrors, setReviewErrors] = useState({});
 
@@ -243,6 +245,91 @@ export default function AdminPanel({
     }
   }
 
+  async function handleHide(ground) {
+    setActionFeedback('');
+    setReviewErrors((prev) => {
+      const next = { ...prev };
+      delete next[ground._id];
+      return next;
+    });
+
+    const trimmedReason = hideReason.trim();
+    if (trimmedReason.length > MAX_REJECTION_REASON) {
+      setReviewErrors((prev) => ({
+        ...prev,
+        [ground._id]: `Reason must be at most ${MAX_REJECTION_REASON} characters.`,
+      }));
+      return;
+    }
+
+    setReviewingId(ground._id);
+    try {
+      const response = await fetch(
+        apiUrl(`/admin/grounds/${ground._id}/hide`),
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(
+            trimmedReason ? { rejectionReason: trimmedReason } : {}
+          ),
+        }
+      );
+
+      if (response.status === 401) {
+        onUnauthorized(
+          'Your session expired. Please log in again to hide grounds.'
+        );
+        return;
+      }
+
+      if (response.status === 403) {
+        setErrorMessage('Admin access required.');
+        return;
+      }
+
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        setReviewErrors((prev) => ({
+          ...prev,
+          [ground._id]:
+            data?.details?.join(' ') ||
+            data?.error ||
+            `Could not hide ground (status ${response.status}).`,
+        }));
+        return;
+      }
+
+      setGrounds((prev) => prev.filter((item) => item._id !== ground._id));
+      setSummary((prev) => {
+        if (!prev) {
+          return prev;
+        }
+        return {
+          ...prev,
+          approved: Math.max(0, prev.approved - 1),
+          rejected: prev.rejected + 1,
+        };
+      });
+      setHidingId(null);
+      setHideReason('');
+      setActionFeedback(
+        `Hidden "${ground.name}" from the public listing.`
+      );
+      onGroundReviewed?.('hide');
+    } catch {
+      setReviewErrors((prev) => ({
+        ...prev,
+        [ground._id]:
+          'Unable to reach the server. Please check that the backend is reachable.',
+      }));
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-3 backdrop-blur-[1px] sm:p-5"
@@ -338,6 +425,8 @@ export default function AdminPanel({
                     setStatusTab(tab.value);
                     setRejectingId(null);
                     setRejectReason('');
+                    setHidingId(null);
+                    setHideReason('');
                     setActionFeedback('');
                   }}
                   className={`cursor-pointer rounded-lg py-2 text-xs font-semibold transition-colors sm:text-sm ${
@@ -468,6 +557,82 @@ export default function AdminPanel({
                               Reason: {ground.rejectionReason}
                             </p>
                           )}
+                      </div>
+                    )}
+
+                    {/* Approved tab: allow hiding non-demo grounds */}
+                    {ground.status === 'approved' && (
+                      <div className="mt-3 border-t border-slate-200 pt-3">
+                        {ground.isDemo ? (
+                          <span className="inline-flex items-center rounded-full bg-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700">
+                            Demo ground
+                          </span>
+                        ) : (
+                          <div className="space-y-2.5">
+                            <button
+                              type="button"
+                              disabled={isReviewing}
+                              onClick={() => {
+                                setHidingId(
+                                  hidingId === ground._id ? null : ground._id
+                                );
+                                setHideReason('');
+                              }}
+                              className="cursor-pointer rounded-xl border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-60"
+                            >
+                              Hide from public
+                            </button>
+
+                            {hidingId === ground._id && (
+                              <div className="space-y-2.5 rounded-xl border border-rose-200 bg-rose-50/70 p-3">
+                                <p className="text-xs font-semibold text-rose-900">
+                                  Hide this ground from public listing?
+                                </p>
+                                <input
+                                  type="text"
+                                  maxLength={MAX_REJECTION_REASON}
+                                  disabled={isReviewing}
+                                  value={hideReason}
+                                  onChange={(event) =>
+                                    setHideReason(event.target.value)
+                                  }
+                                  placeholder="Optional reason (defaults to Hidden by admin)"
+                                  className="w-full rounded-lg border border-rose-300 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-rose-500 focus:outline-none"
+                                />
+                                <div className="flex flex-wrap gap-2">
+                                  <button
+                                    type="button"
+                                    disabled={isReviewing}
+                                    onClick={() => handleHide(ground)}
+                                    className="cursor-pointer rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                                  >
+                                    {isReviewing ? 'Hiding...' : 'Confirm hide'}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isReviewing}
+                                    onClick={() => {
+                                      setHidingId(null);
+                                      setHideReason('');
+                                    }}
+                                    className="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                  >
+                                    Cancel
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+
+                            {reviewErrors[ground._id] && (
+                              <p
+                                role="alert"
+                                className="text-xs font-medium text-rose-700"
+                              >
+                                {reviewErrors[ground._id]}
+                              </p>
+                            )}
+                          </div>
+                        )}
                       </div>
                     )}
 

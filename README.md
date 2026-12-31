@@ -116,7 +116,7 @@ npm run seed:grounds
 - `GET /api/auth/me` — Requires `Authorization: Bearer <token>`. Returns `200` with the current safe user object.
 
 ### Ground API Endpoints
-- `GET /api/grounds` — Public. Returns approved grounds only by default, each including `liveSummary` and `headingSummary` (`{ count, nextArrivalAt, latestExpiresAt }`). Sets `Cache-Control: no-store`.
+- `GET /api/grounds` — Public. Returns approved grounds only by default, each including `liveSummary` and `headingSummary` (`{ count, nextArrivalAt, latestExpiresAt }`). Strips internal moderation fields (`submittedBy`, `reviewedBy`, `reviewedAt`, `rejectionReason`, `__v`). Sets `Cache-Control: no-store`.
   - Optional filters: `search`, `area`, `accessType` (`public`, `college`, `permission-needed`, `restricted`)
   - Optional nearby geospatial search: `lat`, `lng`, `radiusKm` (default radius: `5` km, max: `200` km)
 - `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID with `liveSummary`, `headingSummary`, `myHeadingIntent` (populated if a valid Bearer token is provided; `null` for guests or invalid/expired optional tokens so guest detail never breaks), `boundaries` (latest/last-used first, max 10, creator display name only), `lastUsedBoundary` (newest `lastUsedAt` or `null`), `rules` (newest first, max 20, creator display name only, `confirmations`/`disputes`), and `recentReports` (latest 10 reports, newest first, reporter display name only, expiry flags, and confirmation/dispute counts), or `404` if not found or not approved (`400` for invalid ID format). Sets `Cache-Control: no-store`.
@@ -206,6 +206,7 @@ All `/api/admin/*` endpoints require `Authorization: Bearer <token>` AND `role =
   - Only `pending` grounds can be reviewed; already reviewed grounds return `409`.
   - `approve` sets `status: "approved"`, records `reviewedBy`/`reviewedAt`, clears `rejectionReason`, and optionally updates `accessType`.
   - `reject` sets `status: "rejected"`, records `reviewedBy`/`reviewedAt`, and stores optional `rejectionReason` (max `200` chars).
+- `PATCH /api/admin/grounds/:id/hide` — Hides an approved non-demo ground from the public listing (e.g., to clean up test submissions). Sets `status: "rejected"`, `rejectionReason` (optional, defaults to `"Hidden by admin"`, max `200`), and `reviewedBy`/`reviewedAt`. Pending/rejected grounds return `409`; demo grounds (`isDemo: true`) are protected and return `400`.
 - `DELETE /api/admin/rules/:id` — Deletes an abusive rule and its `RuleVote` records (`{ deleted: true }`, API-only in this release).
 - `DELETE /api/admin/reports/:id` — Deletes an abusive status report and its `Confirmation` records (`{ deleted: true }`, API-only in this release).
 

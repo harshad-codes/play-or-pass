@@ -7,8 +7,10 @@ import RuleVote from '../models/RuleVote.js';
 import StatusReport from '../models/StatusReport.js';
 import {
   ADMIN_GROUND_STATUS_FILTERS,
+  checkHideEligibility,
   findDuplicateWarning,
   serializeAdminGround,
+  validateHidePayload,
   validateReviewPayload,
 } from '../utils/adminHelpers.js';
 
@@ -140,6 +142,70 @@ export async function reviewGround(req, res, next) {
       ground.reviewedAt = new Date();
       ground.rejectionReason = sanitized.rejectionReason;
     }
+
+    await ground.save();
+    await ground.populate([
+      { path: 'submittedBy', select: 'name' },
+      { path: 'reviewedBy', select: 'name' },
+    ]);
+
+    const poolGrounds = await Ground.find({
+      status: { $in: ['approved', 'pending'] },
+    })
+      .select('_id name location status')
+      .lean();
+
+    const groundObj = ground.toObject();
+    return res.status(200).json({
+      ground: serializeAdminGround(
+        groundObj,
+        findDuplicateWarning(groundObj, poolGrounds)
+      ),
+    });
+  } catch (error) {
+    if (error?.name === 'ValidationError') {
+      return res.status(400).json({
+        error: 'Validation failed.',
+        details: Object.values(error.errors).map((err) => err.message),
+      });
+    }
+    return next(error);
+  }
+}
+
+export async function hideGround(req, res, next) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ error: 'Invalid ground ID.' });
+    }
+
+    const { errors, sanitized } = validateHidePayload(req.body);
+    if (errors.length > 0) {
+      return res.status(400).json({
+        error: 'Validation failed.',
+        details: errors,
+      });
+    }
+
+    if (!ensureDatabase(res)) {
+      return;
+    }
+
+    const ground = await Ground.findById(id);
+    if (!ground) {
+      return res.status(404).json({ error: 'Ground not found.' });
+    }
+
+    const eligibility = checkHideEligibility(ground);
+    if (!eligibility.ok) {
+      return res.status(eligibility.status).json({ error: eligibility.error });
+    }
+
+    ground.status = 'rejected';
+    ground.rejectionReason = sanitized.rejectionReason;
+    ground.reviewedBy = req.user._id;
+    ground.reviewedAt = new Date();
 
     await ground.save();
     await ground.populate([
