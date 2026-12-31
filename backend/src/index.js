@@ -6,6 +6,7 @@ import cors from 'cors';
 import { connectDB } from './config/db.js';
 import authRoutes from './routes/auth.routes.js';
 import groundRoutes from './routes/ground.routes.js';
+import reportRoutes from './routes/report.routes.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -55,6 +56,7 @@ app.get('/api/health', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/grounds', groundRoutes);
+app.use('/api/reports', reportRoutes);
 
 app.use((err, _req, res, _next) => {
   if (err?.type === 'entity.parse.failed') {

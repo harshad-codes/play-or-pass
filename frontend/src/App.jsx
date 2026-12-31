@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import AccessFilterChips from './components/AccessFilterChips.jsx';
 import AddGroundPanel from './components/AddGroundPanel.jsx';
 import AuthHeader from './components/AuthHeader.jsx';
 import AuthPanel from './components/AuthPanel.jsx';
 import GroundCard from './components/GroundCard.jsx';
+import GroundDetailView from './components/GroundDetailView.jsx';
 import { apiUrl } from './utils/api.js';
 import {
   clearStoredAuth,
@@ -21,6 +22,7 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState('');
   const [addGroundOpen, setAddGroundOpen] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState('');
+  const [selectedGroundId, setSelectedGroundId] = useState(null);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -126,6 +128,38 @@ export default function App() {
     setAddGroundOpen(false);
     setAuthNotice('Your session expired. Please log in again to add a ground.');
     setAuthModalMode('login');
+  }
+
+  const handleRequireLogin = useCallback((noticeMessage) => {
+    setAuthNotice(noticeMessage || 'Login or register is required.');
+    setAuthModalMode('login');
+  }, []);
+
+  const handleAuthExpired = useCallback((noticeMessage) => {
+    clearStoredAuth();
+    setAuthToken(null);
+    setCurrentUser(null);
+    setAddGroundOpen(false);
+    setAuthNotice(
+      noticeMessage || 'Your session expired. Please log in again.'
+    );
+    setAuthModalMode('login');
+  }, []);
+
+  const handleGroundSummaryUpdated = useCallback((groundId, liveSummary) => {
+    setGrounds((prev) =>
+      prev.map((ground) =>
+        ground._id === groundId ? { ...ground, liveSummary } : ground
+      )
+    );
+  }, []);
+
+  function handleSelectGround(ground) {
+    if (!ground?._id) {
+      return;
+    }
+    setSelectedGroundId(ground._id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   useEffect(() => {
@@ -258,7 +292,19 @@ export default function App() {
       </header>
 
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-6 sm:py-8">
-        {submitSuccess && (
+        {selectedGroundId ? (
+          <GroundDetailView
+            groundId={selectedGroundId}
+            token={authToken}
+            isLoggedIn={Boolean(authToken && currentUser)}
+            onBack={() => setSelectedGroundId(null)}
+            onRequireLogin={handleRequireLogin}
+            onUnauthorized={handleAuthExpired}
+            onGroundSummaryUpdated={handleGroundSummaryUpdated}
+          />
+        ) : (
+          <>
+            {submitSuccess && (
           <div
             role="status"
             className="mb-5 flex items-start justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
@@ -462,17 +508,20 @@ export default function App() {
                 <GroundCard
                   key={ground._id || `${ground.name}-${ground.area}`}
                   ground={ground}
+                  onSelect={handleSelectGround}
                 />
               ))}
             </div>
           )}
         </section>
+          </>
+        )}
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto max-w-5xl px-4 py-5 text-xs text-slate-500 sm:px-6">
-          PlayOrPass &middot; Live playable and crowd reports are not connected
-          yet.
+          PlayOrPass &middot; Condition reports expire after 3 hours; crowd
+          reports expire after 45 minutes.
         </div>
       </footer>
 

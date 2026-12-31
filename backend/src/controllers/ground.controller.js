@@ -7,9 +7,18 @@ import Ground, {
   isValidCoordinates,
   isValidHttpUrl,
 } from '../models/Ground.js';
+import StatusReport from '../models/StatusReport.js';
+import {
+  emptyLiveSummary,
+  getGroundLiveSummary,
+  getLiveSummariesForGrounds,
+  getVoteCountsByReportIds,
+  serializeReport,
+} from '../utils/liveSummary.js';
 
 const DEFAULT_RADIUS_KM = 5;
 const MAX_RADIUS_KM = 200;
+const RECENT_REPORTS_LIMIT = 10;
 
 function escapeRegex(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -113,11 +122,20 @@ export async function listGrounds(req, res, next) {
       };
     }
 
-    const grounds = await Ground.find(filter);
+    const grounds = await Ground.find(filter).lean();
+    const summariesByGroundId = await getLiveSummariesForGrounds(
+      grounds.map((ground) => ground._id)
+    );
+
+    const groundsWithSummary = grounds.map((ground) => ({
+      ...ground,
+      liveSummary:
+        summariesByGroundId.get(String(ground._id)) ?? emptyLiveSummary(),
+    }));
 
     return res.status(200).json({
-      count: grounds.length,
-      grounds,
+      count: groundsWithSummary.length,
+      grounds: groundsWithSummary,
     });
   } catch (error) {
     return next(error);
@@ -138,7 +156,7 @@ export async function getGroundById(req, res, next) {
       });
     }
 
-    const ground = await Ground.findOne({ _id: id, status: 'approved' });
+    const ground = await Ground.findOne({ _id: id, status: 'approved' }).lean();
 
     if (!ground) {
       return res.status(404).json({
@@ -146,7 +164,29 @@ export async function getGroundById(req, res, next) {
       });
     }
 
-    return res.status(200).json(ground);
+    const now = new Date();
+    const [liveSummary, rawRecentReports] = await Promise.all([
+      getGroundLiveSummary(ground._id, now),
+      StatusReport.find({ ground: ground._id })
+        .sort({ createdAt: -1 })
+        .limit(RECENT_REPORTS_LIMIT)
+        .populate('reportedBy', 'name')
+        .lean(),
+    ]);
+
+    const countsByReportId = await getVoteCountsByReportIds(
+      rawRecentReports.map((report) => report._id)
+    );
+
+    const recentReports = rawRecentReports.map((report) =>
+      serializeReport(report, countsByReportId.get(String(report._id)), now)
+    );
+
+    return res.status(200).json({
+      ...ground,
+      liveSummary,
+      recentReports,
+    });
   } catch (error) {
     return next(error);
   }
