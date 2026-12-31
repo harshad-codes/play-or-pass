@@ -167,7 +167,11 @@ export async function upsertReportConfirmation(req, res, next) {
       { upsert: true, new: true, runValidators: true }
     );
 
-    const countsMap = await getVoteCountsByReportIds([report._id]);
+    const now = new Date();
+    const [countsMap, liveSummary] = await Promise.all([
+      getVoteCountsByReportIds([report._id]),
+      getGroundLiveSummary(report.ground, now),
+    ]);
     const counts = countsMap.get(String(report._id)) ?? {
       confirmations: 0,
       disputes: 0,
@@ -178,6 +182,7 @@ export async function upsertReportConfirmation(req, res, next) {
       type,
       confirmations: counts.confirmations,
       disputes: counts.disputes,
+      liveSummary,
     });
   } catch (error) {
     if (error?.name === 'ValidationError') {

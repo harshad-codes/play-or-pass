@@ -126,6 +126,45 @@ export function formatExpiresIn(expiresAtIso) {
   return `Expires in ${hours} hr ${mins} min`;
 }
 
+export const ARRIVAL_OPTIONS = [5, 15, 30, 45, 60, 90, 120];
+
+export function formatNextArrival(isoDate) {
+  if (!isoDate) {
+    return '';
+  }
+  const ms = new Date(isoDate).getTime();
+  if (!Number.isFinite(ms)) {
+    return '';
+  }
+  const diffMinutes = Math.ceil((ms - Date.now()) / 60000);
+  if (diffMinutes <= 0) {
+    return 'Arriving now';
+  }
+  if (diffMinutes < 60) {
+    return `in ${diffMinutes} min`;
+  }
+  const hours = Math.floor(diffMinutes / 60);
+  const mins = diffMinutes % 60;
+  if (mins === 0) {
+    return `in ${hours} hr`;
+  }
+  return `in ${hours} hr ${mins} min`;
+}
+
+export function formatTimeOnly(isoDate) {
+  if (!isoDate) {
+    return '';
+  }
+  const date = new Date(isoDate);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleTimeString(undefined, {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 export function formatTimestamp(isoDate) {
   if (!isoDate) {
     return '';

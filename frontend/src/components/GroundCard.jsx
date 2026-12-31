@@ -19,6 +19,7 @@ export default function GroundCard({ ground, onSelect }) {
   const liveCondition = liveSummary?.condition ?? null;
   const liveCrowd = liveSummary?.crowd ?? null;
   const hasLiveStatus = Boolean(liveCondition || liveCrowd);
+  const headingCount = ground.headingSummary?.count ?? 0;
 
   const primaryMetric = liveCondition || liveCrowd;
 
@@ -33,6 +34,15 @@ export default function GroundCard({ ground, onSelect }) {
         {ground.isDemo && (
           <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700 ring-1 ring-inset ring-slate-300">
             Demo
+          </span>
+        )}
+        {headingCount > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800 ring-1 ring-inset ring-teal-200">
+            <span
+              className="h-1.5 w-1.5 rounded-full bg-teal-600"
+              aria-hidden="true"
+            />
+            {headingCount} heading there
           </span>
         )}
       </div>

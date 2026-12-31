@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiUrl } from '../utils/api.js';
 import {
   ACCESS_BADGE_STYLES,
@@ -13,6 +13,7 @@ import {
   formatRelativeAgeFromIso,
   formatTimestamp,
 } from '../utils/statusFormat.js';
+import HeadingThereSection from './HeadingThereSection.jsx';
 import StatusReportForm from './StatusReportForm.jsx';
 
 export default function GroundDetailView({
@@ -27,19 +28,27 @@ export default function GroundDetailView({
   const [ground, setGround] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [refreshWarning, setRefreshWarning] = useState('');
   const [votingReportId, setVotingReportId] = useState(null);
   const [voteErrors, setVoteErrors] = useState({});
   const [voteFeedback, setVoteFeedback] = useState('');
+  const latestRequestIdRef = useRef(0);
 
   const fetchGroundDetail = useCallback(
     async (signal, { silent = false } = {}) => {
+      const requestId = ++latestRequestIdRef.current;
+
       if (!silent) {
         setLoading(true);
+        setError('');
       }
-      setError('');
+      setRefreshWarning('');
 
       try {
+        const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
         const response = await fetch(apiUrl(`/grounds/${groundId}`), {
+          cache: 'no-store',
+          headers,
           signal,
         });
 
@@ -50,31 +59,49 @@ export default function GroundDetailView({
           data = null;
         }
 
+        if (signal?.aborted || requestId !== latestRequestIdRef.current) {
+          return;
+        }
+
         if (!response.ok) {
           throw new Error(
-            data?.error || `Could not load ground details (status ${response.status}).`
+            data?.error ||
+              `Could not load ground details (status ${response.status}).`
           );
         }
 
         setGround(data);
-        if (data?.liveSummary) {
-          onGroundSummaryUpdated?.(groundId, data.liveSummary);
-        }
+        setError('');
+        setRefreshWarning('');
+        onGroundSummaryUpdated?.(groundId, {
+          ...(data?.liveSummary ? { liveSummary: data.liveSummary } : {}),
+          ...(data?.headingSummary
+            ? { headingSummary: data.headingSummary }
+            : {}),
+        });
       } catch (err) {
-        if (err.name === 'AbortError') {
+        if (err.name === 'AbortError' || requestId !== latestRequestIdRef.current) {
           return;
         }
-        if (!silent) {
+        if (silent) {
+          setRefreshWarning(
+            'Could not refresh latest server state. Showing most recent update.'
+          );
+        } else {
           setGround(null);
+          setError(err.message || 'Unable to reach the server.');
         }
-        setError(err.message || 'Unable to reach the server.');
       } finally {
-        if (!signal?.aborted && !silent) {
+        if (
+          !signal?.aborted &&
+          requestId === latestRequestIdRef.current &&
+          !silent
+        ) {
           setLoading(false);
         }
       }
     },
-    [groundId, onGroundSummaryUpdated]
+    [groundId, token, onGroundSummaryUpdated]
   );
 
   useEffect(() => {
@@ -84,12 +111,65 @@ export default function GroundDetailView({
   }, [fetchGroundDetail]);
 
   async function handleReportSubmitted(payload) {
+    // Discard any older in-flight GET so it cannot overwrite the new report.
+    latestRequestIdRef.current += 1;
+
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+
+      const nextRecentReports = payload?.report
+        ? [
+            payload.report,
+            ...(Array.isArray(prev.recentReports)
+              ? prev.recentReports.filter(
+                  (report) => report._id !== payload.report._id
+                )
+              : []),
+          ].slice(0, 10)
+        : prev.recentReports;
+
+      return {
+        ...prev,
+        liveSummary: payload?.liveSummary ?? prev.liveSummary,
+        recentReports: nextRecentReports,
+      };
+    });
+
     if (payload?.liveSummary) {
-      onGroundSummaryUpdated?.(groundId, payload.liveSummary);
+      onGroundSummaryUpdated?.(groundId, { liveSummary: payload.liveSummary });
     }
     setVoteFeedback('');
     setVoteErrors({});
     await fetchGroundDetail(undefined, { silent: true });
+  }
+
+  async function handleHeadingUpdated(
+    nextHeadingSummary,
+    nextMyIntent,
+    { refetch = false } = {}
+  ) {
+    latestRequestIdRef.current += 1;
+
+    setGround((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      return {
+        ...prev,
+        headingSummary: nextHeadingSummary ?? prev.headingSummary,
+        myHeadingIntent: nextMyIntent,
+      };
+    });
+
+    if (nextHeadingSummary) {
+      onGroundSummaryUpdated?.(groundId, { headingSummary: nextHeadingSummary });
+    }
+
+    if (refetch) {
+      await fetchGroundDetail(undefined, { silent: true });
+    }
   }
 
   async function handleVote(reportId, type) {
@@ -143,6 +223,42 @@ export default function GroundDetailView({
             data?.error || `Could not save your vote (status ${response.status}).`,
         }));
         return;
+      }
+
+      // Discard any older in-flight GET and apply updated counts + confidence immediately.
+      latestRequestIdRef.current += 1;
+      setGround((prev) => {
+        if (!prev) {
+          return prev;
+        }
+
+        const nextRecentReports = Array.isArray(prev.recentReports)
+          ? prev.recentReports.map((report) =>
+              report._id === reportId
+                ? {
+                    ...report,
+                    confirmations:
+                      typeof data?.confirmations === 'number'
+                        ? data.confirmations
+                        : report.confirmations,
+                    disputes:
+                      typeof data?.disputes === 'number'
+                        ? data.disputes
+                        : report.disputes,
+                  }
+                : report
+            )
+          : prev.recentReports;
+
+        return {
+          ...prev,
+          liveSummary: data?.liveSummary ?? prev.liveSummary,
+          recentReports: nextRecentReports,
+        };
+      });
+
+      if (data?.liveSummary) {
+        onGroundSummaryUpdated?.(groundId, { liveSummary: data.liveSummary });
       }
 
       setVoteFeedback(
@@ -267,6 +383,15 @@ export default function GroundDetailView({
           Refresh status
         </button>
       </div>
+
+      {refreshWarning && (
+        <div
+          role="status"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-medium text-amber-900"
+        >
+          {refreshWarning}
+        </div>
+      )}
 
       {/* Ground Info Card */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs sm:p-6">
@@ -496,6 +621,18 @@ export default function GroundDetailView({
           </div>
         )}
       </section>
+
+      {/* Heading There */}
+      <HeadingThereSection
+        groundId={groundId}
+        headingSummary={ground.headingSummary}
+        myHeadingIntent={ground.myHeadingIntent}
+        token={token}
+        isLoggedIn={isLoggedIn}
+        onRequireLogin={onRequireLogin}
+        onUnauthorized={onUnauthorized}
+        onHeadingUpdated={handleHeadingUpdated}
+      />
 
       {/* Report Status Form */}
       <StatusReportForm

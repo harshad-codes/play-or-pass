@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { isDbConnected } from '../config/db.js';
+import { getOptionalAuthUser } from '../middleware/auth.js';
 import Ground, {
   ACCESS_TYPES,
   PITCH_TYPES,
@@ -7,7 +8,14 @@ import Ground, {
   isValidCoordinates,
   isValidHttpUrl,
 } from '../models/Ground.js';
+import HeadingIntent from '../models/HeadingIntent.js';
 import StatusReport from '../models/StatusReport.js';
+import {
+  emptyHeadingSummary,
+  getGroundHeadingSummary,
+  getHeadingSummariesForGrounds,
+  serializeHeadingIntent,
+} from '../utils/headingSummary.js';
 import {
   emptyLiveSummary,
   getGroundLiveSummary,
@@ -123,16 +131,24 @@ export async function listGrounds(req, res, next) {
     }
 
     const grounds = await Ground.find(filter).lean();
-    const summariesByGroundId = await getLiveSummariesForGrounds(
-      grounds.map((ground) => ground._id)
-    );
+    const groundIds = grounds.map((ground) => ground._id);
+    const now = new Date();
+    const [summariesByGroundId, headingSummariesByGroundId] = await Promise.all([
+      getLiveSummariesForGrounds(groundIds, now),
+      getHeadingSummariesForGrounds(groundIds, now),
+    ]);
 
-    const groundsWithSummary = grounds.map((ground) => ({
-      ...ground,
-      liveSummary:
-        summariesByGroundId.get(String(ground._id)) ?? emptyLiveSummary(),
-    }));
+    const groundsWithSummary = grounds.map((ground) => {
+      const key = String(ground._id);
+      return {
+        ...ground,
+        liveSummary: summariesByGroundId.get(key) ?? emptyLiveSummary(),
+        headingSummary:
+          headingSummariesByGroundId.get(key) ?? emptyHeadingSummary(),
+      };
+    });
 
+    res.set('Cache-Control', 'no-store');
     return res.status(200).json({
       count: groundsWithSummary.length,
       grounds: groundsWithSummary,
@@ -165,14 +181,25 @@ export async function getGroundById(req, res, next) {
     }
 
     const now = new Date();
-    const [liveSummary, rawRecentReports] = await Promise.all([
-      getGroundLiveSummary(ground._id, now),
-      StatusReport.find({ ground: ground._id })
-        .sort({ createdAt: -1 })
-        .limit(RECENT_REPORTS_LIMIT)
-        .populate('reportedBy', 'name')
-        .lean(),
-    ]);
+    const optionalUser = await getOptionalAuthUser(req);
+    const [liveSummary, headingSummary, rawRecentReports, myIntentDoc] =
+      await Promise.all([
+        getGroundLiveSummary(ground._id, now),
+        getGroundHeadingSummary(ground._id, now),
+        StatusReport.find({ ground: ground._id })
+          .sort({ createdAt: -1 })
+          .limit(RECENT_REPORTS_LIMIT)
+          .populate('reportedBy', 'name')
+          .lean(),
+        optionalUser
+          ? HeadingIntent.findOne({
+              ground: ground._id,
+              user: optionalUser._id,
+              cancelledAt: null,
+              expiresAt: { $gt: now },
+            }).lean()
+          : Promise.resolve(null),
+      ]);
 
     const countsByReportId = await getVoteCountsByReportIds(
       rawRecentReports.map((report) => report._id)
@@ -182,9 +209,14 @@ export async function getGroundById(req, res, next) {
       serializeReport(report, countsByReportId.get(String(report._id)), now)
     );
 
+    res.set('Cache-Control', 'no-store');
     return res.status(200).json({
       ...ground,
       liveSummary,
+      headingSummary,
+      myHeadingIntent: myIntentDoc
+        ? serializeHeadingIntent(myIntentDoc, now)
+        : null,
       recentReports,
     });
   } catch (error) {

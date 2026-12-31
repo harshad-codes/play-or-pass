@@ -48,6 +48,31 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+export async function getOptionalAuthUser(req) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return null;
+  }
+
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) {
+    return null;
+  }
+
+  try {
+    const decoded = verifyAuthToken(token);
+    if (!decoded?.id || !mongoose.isValidObjectId(decoded.id) || !isDbConnected()) {
+      return null;
+    }
+
+    const user = await User.findById(decoded.id).select('_id name role').lean();
+    return user || null;
+  } catch {
+    // Guest detail requests must never fail due to missing/invalid/expired optional tokens.
+    return null;
+  }
+}
+
 export function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) {

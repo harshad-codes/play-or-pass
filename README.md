@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, recent reports, a status report form, and confirm/dispute voting. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section (arrival chips, count, cancel), recent reports, a status report form, and confirm/dispute voting. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
 
 ### Backend Install & Run
 ```bash
@@ -116,11 +116,21 @@ npm run seed:grounds
 - `GET /api/auth/me` — Requires `Authorization: Bearer <token>`. Returns `200` with the current safe user object.
 
 ### Ground API Endpoints
-- `GET /api/grounds` — Public. Returns approved grounds only by default, each including a `liveSummary` object.
+- `GET /api/grounds` — Public. Returns approved grounds only by default, each including `liveSummary` and `headingSummary` (`{ count, nextArrivalAt, latestExpiresAt }`). Sets `Cache-Control: no-store`.
   - Optional filters: `search`, `area`, `accessType` (`public`, `college`, `permission-needed`, `restricted`)
   - Optional nearby geospatial search: `lat`, `lng`, `radiusKm` (default radius: `5` km, max: `200` km)
-- `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID with `liveSummary` and `recentReports` (latest 10 reports, newest first, reporter display name only, expiry flags, and confirmation/dispute counts), or `404` if not found or not approved (`400` for invalid ID format).
+- `GET /api/grounds/:id` — Public. Returns a single approved ground document by ID with `liveSummary`, `headingSummary`, `myHeadingIntent` (populated if a valid Bearer token is provided; `null` for guests or invalid/expired optional tokens so guest detail never breaks), and `recentReports` (latest 10 reports, newest first, reporter display name only, expiry flags, and confirmation/dispute counts), or `404` if not found or not approved (`400` for invalid ID format). Sets `Cache-Control: no-store`.
 - `POST /api/grounds` — **Requires `Authorization: Bearer <token>`.** Validates required fields (`name`, `area`, `accessType`, GeoJSON `location` with `[longitude, latitude]`) and creates a new ground with `status: "pending"` and `isDemo: false`.
+
+### Heading-There Intent API
+- `POST /api/grounds/:id/heading-intents` — **Requires `Authorization: Bearer <token>`.** Body `{ arrivalInMinutes }` where `arrivalInMinutes` must be one of `5`, `15`, `30`, `45`, `60`, `90`, `120`. Only approved grounds accept intents (`404` for missing, `pending`, or `rejected`). Upserts one active intent per user per ground (updating arrival/expiry instead of creating duplicates) and returns `201` (new) or `200` (updated active intent) with `{ intent, headingSummary }`.
+- `DELETE /api/grounds/:id/heading-intents/me` — **Requires `Authorization: Bearer <token>`.** Cancels the authenticated user's active non-expired intent for the approved ground and returns `200 { cancelled: true, headingSummary }`, or `404` if no active intent exists.
+
+#### Heading-There Rules & Privacy
+- `expectedArrivalAt = now + arrivalInMinutes`
+- `expiresAt = expectedArrivalAt + 30 minutes` (grace period)
+- Active state is computed (`cancelledAt === null` and `expiresAt > now`) rather than stored as a stale `"expired"` enum. Expired and cancelled intents are never counted in `headingSummary`.
+- Public `headingSummary` exposes only `{ count, nextArrivalAt, latestExpiresAt }` — no emails, user lists, or tokens.
 
 ### Live Status Reports & Confirmations API
 - `POST /api/grounds/:id/reports` — **Requires `Authorization: Bearer <token>`.** Only approved grounds can accept reports (missing, `pending`, or `rejected` grounds return `404`). Validates:
@@ -129,7 +139,7 @@ npm run seed:grounds
   - `note`: optional string, max `160` characters
   - Server sets `reportedBy` from the auth token, `conditionExpiresAt = now + 3 hours`, and `crowdExpiresAt = now + 45 minutes`.
   - Returns `201` with `{ report, liveSummary }`.
-- `POST /api/reports/:id/confirmations` — **Requires `Authorization: Bearer <token>`.** Body `{ type: "confirm" | "dispute" }`. Validates the report exists and belongs to an approved ground (`404` otherwise). Blocks voting on your own report with `400` (`"You cannot confirm or dispute your own report."`). Upserts one vote per user per report (changing vote updates the existing record) and returns `{ reportId, type, confirmations, disputes }`.
+- `POST /api/reports/:id/confirmations` — **Requires `Authorization: Bearer <token>`.** Body `{ type: "confirm" | "dispute" }`. Validates the report exists and belongs to an approved ground (`404` otherwise). Blocks voting on your own report with `400` (`"You cannot confirm or dispute your own report."`). Upserts one vote per user per report (changing vote updates the existing record) and returns `{ reportId, type, confirmations, disputes, liveSummary }`.
 
 #### Expiry Rules
 - Condition status expires after **3 hours** (`180` minutes).

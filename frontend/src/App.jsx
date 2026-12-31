@@ -146,10 +146,13 @@ export default function App() {
     setAuthModalMode('login');
   }, []);
 
-  const handleGroundSummaryUpdated = useCallback((groundId, liveSummary) => {
+  const handleGroundSummaryUpdated = useCallback((groundId, patch) => {
+    if (!patch || typeof patch !== 'object') {
+      return;
+    }
     setGrounds((prev) =>
       prev.map((ground) =>
-        ground._id === groundId ? { ...ground, liveSummary } : ground
+        ground._id === groundId ? { ...ground, ...patch } : ground
       )
     );
   }, []);
@@ -521,7 +524,8 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="mx-auto max-w-5xl px-4 py-5 text-xs text-slate-500 sm:px-6">
           PlayOrPass &middot; Condition reports expire after 3 hours; crowd
-          reports expire after 45 minutes.
+          reports expire after 45 minutes; heading-there intents expire 30
+          minutes after expected arrival.
         </div>
       </footer>
 
