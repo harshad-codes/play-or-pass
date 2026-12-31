@@ -10,6 +10,7 @@ export default function AuthHeader({
   checkingAuth,
   onOpenLogin,
   onOpenRegister,
+  onOpenAdmin,
   onLogout,
 }) {
   if (checkingAuth && !user) {
@@ -34,6 +35,15 @@ export default function AuthHeader({
             {formatRole(user.role)}
           </span>
         </div>
+        {user.role === 'admin' && (
+          <button
+            type="button"
+            onClick={onOpenAdmin}
+            className="cursor-pointer rounded-full bg-amber-400 px-3.5 py-1.5 text-sm font-semibold text-slate-950 shadow-xs transition-colors hover:bg-amber-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+          >
+            Admin
+          </button>
+        )}
         <button
           type="button"
           onClick={onLogout}

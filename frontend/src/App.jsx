@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import AccessFilterChips from './components/AccessFilterChips.jsx';
 import AddGroundPanel from './components/AddGroundPanel.jsx';
+import AdminPanel from './components/AdminPanel.jsx';
 import AuthHeader from './components/AuthHeader.jsx';
 import AuthPanel from './components/AuthPanel.jsx';
 import GroundCard from './components/GroundCard.jsx';
@@ -21,6 +22,7 @@ export default function App() {
   const [authModalMode, setAuthModalMode] = useState(null);
   const [authNotice, setAuthNotice] = useState('');
   const [addGroundOpen, setAddGroundOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState('');
   const [selectedGroundId, setSelectedGroundId] = useState(null);
 
@@ -102,6 +104,7 @@ export default function App() {
     setAuthToken(null);
     setCurrentUser(null);
     setAddGroundOpen(false);
+    setAdminOpen(false);
   }
 
   function handleAddGroundClick() {
@@ -140,6 +143,7 @@ export default function App() {
     setAuthToken(null);
     setCurrentUser(null);
     setAddGroundOpen(false);
+    setAdminOpen(false);
     setAuthNotice(
       noticeMessage || 'Your session expired. Please log in again.'
     );
@@ -284,6 +288,7 @@ export default function App() {
                 setAuthNotice('');
                 setAuthModalMode('register');
               }}
+              onOpenAdmin={() => setAdminOpen(true)}
               onLogout={handleLogout}
             />
           </div>
@@ -553,6 +558,15 @@ export default function App() {
           onClose={() => setAddGroundOpen(false)}
           onSuccess={handleAddGroundSuccess}
           onUnauthorized={handleAddGroundUnauthorized}
+        />
+      )}
+
+      {adminOpen && authToken && currentUser?.role === 'admin' && (
+        <AdminPanel
+          token={authToken}
+          onClose={() => setAdminOpen(false)}
+          onUnauthorized={handleAuthExpired}
+          onGroundReviewed={() => setReloadKey((key) => key + 1)}
         />
       )}
     </div>

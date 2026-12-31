@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
 import { connectDB } from './config/db.js';
+import adminRoutes from './routes/admin.routes.js';
 import authRoutes from './routes/auth.routes.js';
 import boundaryRoutes from './routes/boundary.routes.js';
 import groundRoutes from './routes/ground.routes.js';
@@ -56,6 +57,7 @@ app.get('/api/health', (_req, res) => {
   });
 });
 
+app.use('/api/admin', adminRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/boundaries', boundaryRoutes);
 app.use('/api/grounds', groundRoutes);

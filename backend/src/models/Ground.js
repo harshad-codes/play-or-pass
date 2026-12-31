@@ -134,6 +134,26 @@ const groundSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    submittedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    reviewedAt: {
+      type: Date,
+      default: null,
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      maxlength: [200, 'rejectionReason must be at most 200 characters'],
+      default: '',
+    },
   },
   {
     timestamps: true,
@@ -141,6 +161,7 @@ const groundSchema = new mongoose.Schema(
 );
 
 groundSchema.index({ location: '2dsphere' });
+groundSchema.index({ status: 1, createdAt: -1 });
 
 const Ground = mongoose.model('Ground', groundSchema);
 

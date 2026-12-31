@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
-    "seed:grounds": "node src/scripts/seedGrounds.js"
+    "seed:grounds": "node src/scripts/seedGrounds.js",
+    "make:admin": "node src/scripts/makeAdmin.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

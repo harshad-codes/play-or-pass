@@ -329,6 +329,7 @@ export async function createGround(req, res, next) {
       photos,
       status: 'pending',
       isDemo: false,
+      submittedBy: req.user._id,
     });
 
     return res.status(201).json(ground);

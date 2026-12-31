@@ -90,7 +90,7 @@ npm run dev
 ```
 - Dev server: `http://localhost:5173` (proxies `/api` requests to `http://localhost:5000`)
 - Production build: `npm run build`
-- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section, **Nearby alternatives** ranking, **Boundary presets** (last-used boundary, landmarks, manual polygon tracing), **Gully rules**, a status report form, and recent reports. Includes a Login/Register modal (`/api/auth/login`, `/api/auth/register`, `/api/auth/me`) and an **Add ground** modal (`POST /api/grounds`, saved as `pending`).
+- Current UI: Ground listing page displaying approved grounds from `/api/grounds` with live status summaries, heading-there counts, search, and access-type filter chips; clicking a ground opens its detail view (in-app state, no routing library) showing ground info, separate condition/crowd live status with age/expiry/confidence, a **Heading there** section, **Nearby alternatives** ranking, **Boundary presets**, **Gully rules**, a status report form, and recent reports. Includes a Login/Register modal, an **Add ground** modal (`POST /api/grounds`, saved as `pending`), and an **Admin** moderation panel visible only when logged in as an admin (rule/report deletion is API-only this release).
 
 ### Backend Install & Run
 ```bash
@@ -194,6 +194,30 @@ All write endpoints require `Authorization: Bearer <token>` and only accept appr
 
 - **Unknown-status honesty:** Unknown/expired condition or crowd never receives a positive boost and is never presented as playable or free. The UI highlights `#1` as `"Best alternative now"` only when `score >= 60`.
 - **Location privacy:** Optional browser geolocation coordinates are sent only on the alternatives query to compute distances and are never stored or sent elsewhere.
+
+### Admin Moderation API
+All `/api/admin/*` endpoints require `Authorization: Bearer <token>` AND `role === "admin"`. Guests receive `401`; signed-in players receive `403`.
+
+- `GET /api/admin/summary` — Returns `{ pending, approved, rejected, totalRules, totalReports }`.
+- `GET /api/admin/grounds?status=pending|approved|rejected|all` (default `pending`) — Returns grounds newest first with submitter display name only (no email) and a `duplicateWarning` object:
+  - `{ possibleDuplicate: true, nearby: [{ id, name, distanceKm, status }] }` if another `pending` or `approved` ground is within `0.5` km or shares the same normalized name; otherwise `{ possibleDuplicate: false, nearby: [] }`.
+  - Duplicate warnings help admins spot potential repeats before approving; they do not automatically merge or block grounds.
+- `PATCH /api/admin/grounds/:id/review` — Body `{ action: "approve" | "reject", rejectionReason?, accessType? }`:
+  - Only `pending` grounds can be reviewed; already reviewed grounds return `409`.
+  - `approve` sets `status: "approved"`, records `reviewedBy`/`reviewedAt`, clears `rejectionReason`, and optionally updates `accessType`.
+  - `reject` sets `status: "rejected"`, records `reviewedBy`/`reviewedAt`, and stores optional `rejectionReason` (max `200` chars).
+- `DELETE /api/admin/rules/:id` — Deletes an abusive rule and its `RuleVote` records (`{ deleted: true }`, API-only in this release).
+- `DELETE /api/admin/reports/:id` — Deletes an abusive status report and its `Confirmation` records (`{ deleted: true }`, API-only in this release).
+
+### Promote an Admin Locally
+There is no public endpoint to grant admin access. Promote your own account locally using the placeholder command below:
+
+```bash
+npm --prefix backend run make:admin -- user@example.com
+```
+
+- Requires `MONGODB_URI` in `.env`. Never share or commit admin emails, passwords, tokens, or connection strings.
+- The script prints only the promoted user's `name`, `email`, and `role` (never URIs, passwords, or tokens).
 
 ## Deployment
 
